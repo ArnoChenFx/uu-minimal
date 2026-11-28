@@ -88,7 +88,7 @@ async fn viewer_join_sends_selected_policy_without_forced_fallback() {
         let force_join = !Args::new(&options).flag("--no-force-join");
         let result = tokio::time::timeout(Duration::from_secs(2),
             controller::join(&api, "synthetic-device", controller::signal::CAPTURE_PORT_MAP, force_join)).await.unwrap();
-        assert!(matches!(result, Err(error) if error == "join http 409 code 9999"));
+        assert!(matches!(result, Err(error) if error == "join 被拒绝: HTTP 409，业务码 9999"));
         let (body, _) = requests.recv().await.unwrap();
         assert_eq!(body, json!({"force_join": force_join}));
         assert!(tokio::time::timeout(Duration::from_millis(50), requests.recv()).await.is_err());

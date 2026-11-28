@@ -9,6 +9,9 @@ pub(crate) struct Backoff {
 impl Backoff {
     pub fn new() -> Self { Self { next: Duration::from_millis(500) } }
 
+    /// 等设备释放控制位：固定 3s，避免非抢占 join 以 500ms 频率刷云端。
+    pub fn wait_for_controller_slot() -> Self { Self { next: Duration::from_secs(3) } }
+
     pub fn immediate() -> Self { Self { next: Duration::ZERO } }
 
     pub fn delay(&mut self) -> Duration {
@@ -52,5 +55,13 @@ mod tests {
         assert_eq!(retry.delay(), Duration::from_secs(30));
         // 每次重连过程独立，不能沿用上次失败到顶的等待时间。
         assert_eq!(Backoff::new().delay(), Duration::from_millis(500));
+    }
+
+    #[test]
+    fn wait_for_controller_slot_polls_every_three_seconds() {
+        let mut wait = Backoff::wait_for_controller_slot();
+        for _ in 0..5 {
+            assert_eq!(wait.delay(), Duration::from_secs(3));
+        }
     }
 }

@@ -7,7 +7,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use crate::cli::args::Args;
 use crate::cli::current_user;
 use crate::cli::ui;
-use crate::cloud::api::Api;
+use crate::cloud::api::{Api, RoomError};
 use crate::cloud::config;
 use crate::cloud::creds::Credentials;
 use crate::net::controller::{self, rtc::FlowHandle, ssh as russh_client};
@@ -188,12 +188,40 @@ async fn connect_portmap(
     session_ready: &tokio::sync::Notify,
     force_join: bool,
 ) {
-    let mut backoff = crate::net::retry::Backoff::new();
+    let mut retry = crate::net::retry::Backoff::new();
+    let mut wait_slot = crate::net::retry::Backoff::wait_for_controller_slot();
     let started = std::time::Instant::now();
     let mut attempts = 0;
+    let mut busy_hinted = false;
     loop {
         attempts += 1;
-        match controller::join(api, device, controller::signal::CAPTURE_PORT_MAP, force_join).await {
+        let room = match api.join_room(device, force_join).await {
+            Ok(room) => room,
+            Err(RoomError::LoginExpired) => {
+                log::error!("登录已失效，请执行 `uu-minimal auth --login`");
+                return;
+            }
+            Err(RoomError::JoinRejected(rejection)) if !force_join && rejection.device_busy() => {
+                if !busy_hinted {
+                    busy_hinted = true;
+                    ui::hint(
+                        "  云端报告设备正被其它控制端占用；非抢占模式下每 3s 重试 join，\
+请关闭其它 portmap/官方客户端/菜单里的 SSH，或改用去掉 --no-force-join 的抢占连接",
+                    );
+                }
+                let delay = wait_slot.delay();
+                log::warn!("等待控制位（{}ms 后重试）: {rejection}", delay.as_millis());
+                tokio::time::sleep(delay).await;
+                continue;
+            }
+            Err(e) => {
+                let delay = retry.delay();
+                log::warn!("连接失败（{}ms 后重试）: {e}", delay.as_millis());
+                tokio::time::sleep(delay).await;
+                continue;
+            }
+        };
+        match controller::join_room(api, device, room, controller::signal::CAPTURE_PORT_MAP).await {
             Ok(s) => {
                 *session.write().await = Some(s.peer);
                 session_ready.notify_one();
@@ -204,7 +232,7 @@ async fn connect_portmap(
                 return;
             }
             Err(e) => {
-                let delay = backoff.delay();
+                let delay = retry.delay();
                 log::warn!("连接失败（{}ms 后重试）: {e}", delay.as_millis());
                 tokio::time::sleep(delay).await;
             }

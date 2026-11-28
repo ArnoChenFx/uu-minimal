@@ -17,9 +17,42 @@ pub const BASE_URL: &str = "https://api.nrd.nie.163.com";
 /// 登录失效（"Token无效或已过期"，HTTP 422）。
 pub const TOKEN_INVALID: i64 = 1120;
 
+/// join 被拒绝时的 HTTP 与业务码（对照 uu-remote-linux viewer API）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JoinRejection {
+    pub http_status: u16,
+    pub code: i64,
+    pub msg: String,
+}
+
+impl JoinRejection {
+    /// 已有控制端占位：非抢占 join 应等待而不是立刻抢占。
+    pub fn device_busy(&self) -> bool {
+        matches!(self.code, 2002 | 2006 | 2007 | 4042)
+    }
+}
+
+impl std::fmt::Display for JoinRejection {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let hint = match self.code {
+            2002 => "被控端正在被其它设备远控",
+            2006 | 2007 | 4042 => "设备已被其它控制端占用",
+            _ => "",
+        };
+        if !self.msg.is_empty() {
+            write!(f, "join 被拒绝: {}（HTTP {}，业务码 {}）", self.msg, self.http_status, self.code)
+        } else if !hint.is_empty() {
+            write!(f, "join 被拒绝: {hint}（HTTP {}，业务码 {}）", self.http_status, self.code)
+        } else {
+            write!(f, "join 被拒绝: HTTP {}，业务码 {}", self.http_status, self.code)
+        }
+    }
+}
+
 #[derive(Debug)]
 pub enum RoomError {
     LoginExpired,
+    JoinRejected(JoinRejection),
     Other(String),
 }
 
@@ -27,9 +60,20 @@ impl std::fmt::Display for RoomError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             RoomError::LoginExpired => f.write_str("login token invalid or expired"),
+            RoomError::JoinRejected(r) => r.fmt(f),
             RoomError::Other(e) => f.write_str(e),
         }
     }
+}
+
+fn api_message(body: &Value) -> String {
+    body.get("msg")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(120)
+        .collect()
 }
 
 #[derive(Clone, Deserialize)]
@@ -240,7 +284,11 @@ impl Api {
                 return Ok(room);
             }
         }
-        Err(RoomError::Other(format!("join http {status} code {code}")))
+        Err(RoomError::JoinRejected(JoinRejection {
+            http_status: status,
+            code,
+            msg: api_message(&body),
+        }))
     }
 
     /// 建房间：拿到信令服务器地址和房间票据（每次重连都要重新申请）。
@@ -264,6 +312,33 @@ impl Api {
             }
         }
         Err(RoomError::Other(format!("create_room http {status} code {code}")))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn join_rejection_prefers_server_message_and_marks_busy_codes() {
+        let rejection = JoinRejection {
+            http_status: 400,
+            code: 2007,
+            msg: "被控端正在被远控中".into(),
+        };
+        assert!(rejection.device_busy());
+        assert!(rejection.to_string().contains("被控端正在被远控中"));
+        assert!(rejection.to_string().contains("2007"));
+        let silent = JoinRejection { http_status: 400, code: 2002, msg: String::new() };
+        assert!(silent.device_busy());
+        assert!(silent.to_string().contains("被控端正在被其它设备远控"));
+        assert!(!JoinRejection { http_status: 503, code: 5000, msg: String::new() }.device_busy());
+    }
+
+    #[test]
+    fn api_message_trims_control_chars() {
+        assert_eq!(api_message(&json!({"msg": "a\nb"})), "ab");
     }
 }
 
