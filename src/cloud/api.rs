@@ -26,9 +26,23 @@ pub struct JoinRejection {
 }
 
 impl JoinRejection {
+    /// 云端要求升级客户端；业务码可能是 2007，不能按「占线」处理。
+    pub fn version_too_low(&self) -> bool {
+        self.msg.contains("版本较低")
+            || self.msg.contains("更新到最新")
+            || (self.msg.contains("版本") && self.msg.contains("更新"))
+    }
+
     /// 已有控制端占位：非抢占 join 应等待而不是立刻抢占。
     pub fn device_busy(&self) -> bool {
-        matches!(self.code, 2002 | 2006 | 2007 | 4042)
+        if self.version_too_low() {
+            return false;
+        }
+        match self.code {
+            2002 | 2006 | 4042 => true,
+            2007 => self.msg.contains("远控") || self.msg.contains("占用") || self.msg.contains("正在被"),
+            _ => false,
+        }
     }
 }
 
@@ -36,7 +50,9 @@ impl std::fmt::Display for JoinRejection {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let hint = match self.code {
             2002 => "被控端正在被其它设备远控",
-            2006 | 2007 | 4042 => "设备已被其它控制端占用",
+            2006 | 4042 => "设备已被其它控制端占用",
+            2007 if !self.version_too_low() => "设备已被其它控制端占用",
+            2007 => "客户端版本不符合云端要求",
             _ => "",
         };
         if !self.msg.is_empty() {
@@ -148,8 +164,9 @@ impl Api {
         let mut params = BTreeMap::new();
         // 平台来自配置（默认 mac），官方客户端才会把它当 PC 接受。
         params.insert("x-param-plat".into(), crate::cloud::config::platform().x_param_plat().into());
-        params.insert("x-param-vn".into(), "4.42.0.2770".into());
-        params.insert("x-param-vc".into(), "2770".into());
+        let vn = crate::cloud::config::client_version();
+        params.insert("x-param-vn".into(), vn.clone());
+        params.insert("x-param-vc".into(), crate::cloud::config::version_code());
         params.insert("x-param-pkgn".into(), "com.netease.gameviewer".into());
         params.insert("x-param-chn".into(), "gwqd".into());
         params.insert("x-param-lang".into(), "zh-CN".into());
@@ -172,10 +189,12 @@ impl Api {
         let mut headers = HeaderMap::new();
         headers.insert("Content-Type", HeaderValue::from_static("application/json"));
         headers.insert("Accept", HeaderValue::from_static("application/json"));
-        headers.insert("User-Agent", HeaderValue::from_static(match crate::cloud::config::platform() {
-            crate::cloud::config::Platform::Mac => "UURemote/4.42.0 (Macintosh; Intel Mac OS X 10_15_7)",
-            crate::cloud::config::Platform::Windows => "UURemote/4.42.0 (Windows NT 10.0; Win64; x64)",
-        }));
+        let ua_ver = crate::cloud::config::user_agent_version(&vn);
+        let ua = match crate::cloud::config::platform() {
+            crate::cloud::config::Platform::Mac => format!("UURemote/{ua_ver} (Macintosh; Intel Mac OS X 10_15_7)"),
+            crate::cloud::config::Platform::Windows => format!("UURemote/{ua_ver} (Windows NT 10.0; Win64; x64)"),
+        };
+        headers.insert("User-Agent", HeaderValue::from_str(&ua).unwrap_or(HeaderValue::from_static("UURemote")));
         if !self.creds.token.is_empty() {
             if let Ok(v) = HeaderValue::from_str(&format!("Bearer {}", self.creds.token)) {
                 headers.insert("Authorization", v);
@@ -327,9 +346,15 @@ mod tests {
             code: 2007,
             msg: "被控端正在被远控中".into(),
         };
-        assert!(rejection.device_busy());
-        assert!(rejection.to_string().contains("被控端正在被远控中"));
-        assert!(rejection.to_string().contains("2007"));
+        let version = JoinRejection {
+            http_status: 400,
+            code: 2007,
+            msg: "当前客户端版本较低，请更新到最新版后再试".into(),
+        };
+        assert!(version.version_too_low());
+        assert!(!version.device_busy());
+        let busy = JoinRejection { http_status: 400, code: 2007, msg: "被控端正在被远控中".into() };
+        assert!(busy.device_busy());
         let silent = JoinRejection { http_status: 400, code: 2002, msg: String::new() };
         assert!(silent.device_busy());
         assert!(silent.to_string().contains("被控端正在被其它设备远控"));

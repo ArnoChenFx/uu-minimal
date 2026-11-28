@@ -201,6 +201,14 @@ async fn connect_portmap(
                 log::error!("登录已失效，请执行 `uu-minimal auth --login`");
                 return;
             }
+            Err(RoomError::JoinRejected(rejection)) if rejection.version_too_low() => {
+                log::error!("{rejection}");
+                ui::hint(
+                    "  云端认为客户端版本过低：请安装最新 uu-minimal，或在 config.json 设置 client_version / version_code，\
+也可用环境变量 UU_CLIENT_VERSION、UU_VERSION_CODE（参考 uu-remote-linux，当前默认 4.45.0.4318）",
+                );
+                return;
+            }
             Err(RoomError::JoinRejected(rejection)) if !force_join && rejection.device_busy() => {
                 if !busy_hinted {
                     busy_hinted = true;
