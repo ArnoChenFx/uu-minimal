@@ -187,7 +187,7 @@ pub fn platform() -> Platform {
 
 #[cfg(test)]
 mod tests {
-    use super::Platform;
+    use super::{user_agent_version, Platform, client_version, version_code};
 
     #[test]
     fn platform_names_accept_common_spellings() {
