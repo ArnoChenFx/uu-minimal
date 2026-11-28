@@ -39,6 +39,11 @@ pub async fn run() -> Result<(), String> {
         let room = match api.create_room().await {
             Ok(room) => room,
             Err(RoomError::LoginExpired) => return Err("登录已失效，请重新执行 `uu-minimal login`".into()),
+            Err(RoomError::JoinRejected(_)) => {
+                log::error!("create_room 不应返回 join 拒绝，5s 后重试");
+                if !wait_retry(Duration::from_secs(5)).await { break; }
+                continue;
+            }
             Err(RoomError::Other(e)) => {
                 let delay = reconnect.delay();
                 log::error!("建房失败: {e}，{}ms 后重试", delay.as_millis());
