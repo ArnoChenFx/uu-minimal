@@ -162,8 +162,8 @@ impl Api {
     fn build_headers(&self, method: &str, path: &str, body: &str) -> HeaderMap {
         let ts = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs().to_string();
         let mut params = BTreeMap::new();
-        // 平台来自配置（默认 mac），官方客户端才会把它当 PC 接受。
-        params.insert("x-param-plat".into(), crate::cloud::config::platform().x_param_plat().into());
+        // 与 uu-remote-linux / 官方 PC 客户端一致：REST 恒为 Windows plat=1，避免 Mac plat 走另一套版本门槛。
+        params.insert("x-param-plat".into(), "1".into());
         let vn = crate::cloud::config::client_version();
         params.insert("x-param-vn".into(), vn.clone());
         params.insert("x-param-vc".into(), crate::cloud::config::version_code());
@@ -190,10 +190,7 @@ impl Api {
         headers.insert("Content-Type", HeaderValue::from_static("application/json"));
         headers.insert("Accept", HeaderValue::from_static("application/json"));
         let ua_ver = crate::cloud::config::user_agent_version(&vn);
-        let ua = match crate::cloud::config::platform() {
-            crate::cloud::config::Platform::Mac => format!("UURemote/{ua_ver} (Macintosh; Intel Mac OS X 10_15_7)"),
-            crate::cloud::config::Platform::Windows => format!("UURemote/{ua_ver} (Windows NT 10.0; Win64; x64)"),
-        };
+        let ua = format!("UURemote/{ua_ver} (Windows NT 10.0; Win64; x64)");
         headers.insert("User-Agent", HeaderValue::from_str(&ua).unwrap_or(HeaderValue::from_static("UURemote")));
         if !self.creds.token.is_empty() {
             if let Ok(v) = HeaderValue::from_str(&format!("Bearer {}", self.creds.token)) {
@@ -364,6 +361,16 @@ mod tests {
     #[test]
     fn api_message_trims_control_chars() {
         assert_eq!(api_message(&json!({"msg": "a\nb"})), "ab");
+    }
+
+    #[test]
+    fn rest_headers_match_official_pc_plat() {
+        use crate::cloud::creds::Credentials;
+        let api = Api::new(Credentials::default());
+        let headers = api.build_headers("GET", "/api/v1/test", "");
+        assert_eq!(headers["x-param-plat"], "1");
+        let ua = headers["user-agent"].to_str().unwrap();
+        assert!(ua.contains("Windows NT"), "{ua}");
     }
 }
 
