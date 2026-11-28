@@ -31,7 +31,7 @@ pub async fn join(api: &Api, device: &str, capture_type: u32, force_join: bool) 
 }
 
 /// 已有 join_room 结果时继续信令与 WebRTC（portmap 非抢占等待重试用）。
-pub async fn join_room(api: &Api, device: &str, room: crate::cloud::api::RoomData, capture_type: u32) -> Result<Session, String> {
+pub async fn join_room(_api: &Api, device: &str, room: crate::cloud::api::RoomData, capture_type: u32) -> Result<Session, String> {
     let server = room.server().to_owned();
     if server.is_empty() || room.token.is_empty() {
         return Err("房间信息不完整（缺信令地址或票据）".into());
