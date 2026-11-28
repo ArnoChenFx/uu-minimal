@@ -63,6 +63,8 @@ UU_CONFIG=./config.json ./target/release/uu-minimal ssh --device <id> --user me
 | 项 | 说明 |
 |---|---|
 | `platform` / `UU_PLATFORM` | 默认 `mac`。注册走 `/api/v1/device/{macos\|windows}/init`（云端没有 `mac`，会 404）；`x-param-plat` macos=2 / windows=1；ConnectOptions 的 platform mac=4 / windows=3。已有 `device_id` 不会重注册，换平台先删掉再 `login` |
+| `client_version` / `UU_CLIENT_VERSION` | 上报云端的官方版本串（`x-param-vn`、ConnectOptions 字段 12），默认 `4.45.0.4318`。版本过低时 join 可能返回业务码 2007 |
+| `version_code` / `UU_VERSION_CODE` | `x-param-vc`，默认 `4318` |
 | `machine_guid`、`host_name` | 以配置为准，`UU_MACHINE_GUID` / `UU_HOST_NAME` 可临时覆盖。缺字段时首次 `login` 用 `/etc/machine-id` 和 hostname 补上并写回 |
 | macOS 注册附加项 | `system_version` / `model` / `model_identifier` / `system_name` / `resolution` / `dpi`，且 `memory` 必须是字符串（缺了服务端 422/1001）。默认为 `14.5` / `MacBook Pro` / `MacBookPro18,3` / `macOS` / `1920x1080` / `96`，同名字段可覆盖 |
 | `ssh_host` / `ssh_port` | `ssh` 和设备菜单的缺省目标；`UU_SSH_HOST` / `UU_SSH_PORT` 可覆盖，否则 `127.0.0.1:22`。命令行主机或 `--port` 优先 |

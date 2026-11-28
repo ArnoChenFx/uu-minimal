@@ -119,6 +119,45 @@ pub fn ssh_target() -> (String, u16) {
     (host, port)
 }
 
+/// 上报给云端的客户端版本（`x-param-vn`、ConnectOptions 字段 12、User-Agent）。
+/// 默认对齐当前官方 Windows 客户端；可用 `UU_CLIENT_VERSION` 或 `config.json` 的 `client_version` 覆盖。
+pub fn client_version() -> String {
+    std::env::var("UU_CLIENT_VERSION")
+        .ok()
+        .filter(|v| !v.is_empty())
+        .or_else(|| {
+            read()
+                .ok()
+                .flatten()
+                .and_then(|cfg| cfg.get("client_version").and_then(|v| v.as_str()).map(str::to_owned))
+        })
+        .unwrap_or_else(|| "4.45.0.4318".into())
+}
+
+/// `x-param-vc`；默认可与 `client_version` 末尾 build 号一致。
+pub fn version_code() -> String {
+    std::env::var("UU_VERSION_CODE")
+        .ok()
+        .filter(|v| !v.is_empty())
+        .or_else(|| {
+            read()
+                .ok()
+                .flatten()
+                .and_then(|cfg| cfg.get("version_code").and_then(|v| v.as_str()).map(str::to_owned))
+        })
+        .or_else(|| client_version().rsplit('.').next().map(str::to_owned))
+        .unwrap_or_else(|| "4318".into())
+}
+
+/// User-Agent 里的短版本（例如 `4.45.0.4318` → `4.45.0`）。
+pub fn user_agent_version(vn: &str) -> String {
+    let mut parts = vn.split('.');
+    let Some(major) = parts.next() else { return vn.to_owned() };
+    let Some(minor) = parts.next() else { return vn.to_owned() };
+    let Some(patch) = parts.next() else { return format!("{major}.{minor}") };
+    format!("{major}.{minor}.{patch}")
+}
+
 /// 平台来源：`UU_PLATFORM` 环境变量 → `config.json` 的 `platform` → 默认 `mac`。
 /// 进程内只读一次（登录后设备身份已固定，中途改配置不会重新注册）。
 pub fn platform() -> Platform {
@@ -160,6 +199,13 @@ mod tests {
         }
         assert_eq!(Platform::parse("linux"), None);
         assert_eq!(Platform::parse(""), None);
+    }
+
+    #[test]
+    fn client_version_defaults_match_upstream() {
+        assert_eq!(client_version(), "4.45.0.4318");
+        assert_eq!(version_code(), "4318");
+        assert_eq!(user_agent_version("4.45.0.4318"), "4.45.0");
     }
 
     #[test]

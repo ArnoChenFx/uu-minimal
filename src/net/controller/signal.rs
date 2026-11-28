@@ -18,7 +18,6 @@ use tokio_tungstenite::tungstenite::Message;
 /// capture_type：1 桌面、8 终端、9 端口映射。
 pub const CAPTURE_TERMINAL: u32 = 8;
 pub const CAPTURE_PORT_MAP: u32 = 9;
-const CLIENT_VERSION: &str = "4.42.0.2770";
 
 pub struct Signal {
     out: mpsc::Sender<Message>,
@@ -248,7 +247,8 @@ fn connect_options(capture_type: u32, device: &str) -> Vec<u8> {
     int(8, crate::cloud::config::platform().connect_id(), &mut out);
     bytes(9, device.as_bytes(), &mut out);
     int(10, 1, &mut out);
-    bytes(12, CLIENT_VERSION.as_bytes(), &mut out);
+    let version = crate::cloud::config::client_version();
+    bytes(12, version.as_bytes(), &mut out);
     out
 }
 
