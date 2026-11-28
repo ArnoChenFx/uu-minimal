@@ -120,7 +120,7 @@ pub fn ssh_target() -> (String, u16) {
 }
 
 /// 上报给云端的客户端版本（`x-param-vn`、ConnectOptions 字段 12、User-Agent）。
-/// 默认对齐当前官方 Windows 客户端；可用 `UU_CLIENT_VERSION` 或 `config.json` 的 `client_version` 覆盖。
+/// 默认对齐官方 Windows 客户端（winget `NetEase.UURemote` 现行版）；可用 `UU_CLIENT_VERSION` 或 config 覆盖。
 pub fn client_version() -> String {
     std::env::var("UU_CLIENT_VERSION")
         .ok()
@@ -131,7 +131,7 @@ pub fn client_version() -> String {
                 .flatten()
                 .and_then(|cfg| cfg.get("client_version").and_then(|v| v.as_str()).map(str::to_owned))
         })
-        .unwrap_or_else(|| "4.45.0.4318".into())
+        .unwrap_or_else(|| "4.49.0.6162".into())
 }
 
 /// `x-param-vc`；默认可与 `client_version` 末尾 build 号一致。
@@ -146,10 +146,10 @@ pub fn version_code() -> String {
                 .and_then(|cfg| cfg.get("version_code").and_then(|v| v.as_str()).map(str::to_owned))
         })
         .or_else(|| client_version().rsplit('.').next().map(str::to_owned))
-        .unwrap_or_else(|| "4318".into())
+        .unwrap_or_else(|| "6162".into())
 }
 
-/// User-Agent 里的短版本（例如 `4.45.0.4318` → `4.45.0`）。
+/// User-Agent 里的短版本（例如 `4.49.0.6162` → `4.49.0`）。
 /// join 被拒（版本）时在日志里打印，便于对照 config 覆盖项。
 pub fn join_identity_summary() -> String {
     let vn = client_version();
@@ -215,9 +215,9 @@ mod tests {
 
     #[test]
     fn client_version_defaults_match_upstream() {
-        assert_eq!(client_version(), "4.45.0.4318");
-        assert_eq!(version_code(), "4318");
-        assert_eq!(user_agent_version("4.45.0.4318"), "4.45.0");
+        assert_eq!(client_version(), "4.49.0.6162");
+        assert_eq!(version_code(), "6162");
+        assert_eq!(user_agent_version("4.49.0.6162"), "4.49.0");
     }
 
     #[test]
