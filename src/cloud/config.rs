@@ -56,7 +56,7 @@ fn open_private(path: &std::path::Path) -> std::io::Result<std::fs::File> {
     std::fs::OpenOptions::new().write(true).create(true).truncate(true).open(path)
 }
 
-/// 冒充的平台：决定设备注册路径、`x-param-plat` 与 ConnectOptions 的 platform 字段。
+/// 冒充的平台：决定设备注册路径与 ConnectOptions 的 platform 字段；REST 签名头固定 `x-param-plat=1`（与官方 PC / uu-remote-linux 一致）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Platform {
     /// 伪装成 Mac 客户端，也是默认值。
@@ -84,7 +84,7 @@ impl Platform {
         }
     }
 
-    /// 请求头 `x-param-plat`：官方 Windows 客户端为 1，Mac 客户端按 2 发（未逐项验证）。
+    /// ConnectOptions / 文档对照：Windows=1、Mac=2（REST `build_headers` 恒为 1）。
     pub fn x_param_plat(self) -> &'static str {
         match self {
             Self::Mac => "2",
@@ -150,6 +150,18 @@ pub fn version_code() -> String {
 }
 
 /// User-Agent 里的短版本（例如 `4.45.0.4318` → `4.45.0`）。
+/// join 被拒（版本）时在日志里打印，便于对照 config 覆盖项。
+pub fn join_identity_summary() -> String {
+    let vn = client_version();
+    let vc = version_code();
+    let signal_plat = platform();
+    format!(
+        "上报 REST: x-param-plat=1, vn={vn}, vc={vc}；ConnectOptions platform={}; 配置 {}",
+        signal_plat.slug(),
+        path().display()
+    )
+}
+
 pub fn user_agent_version(vn: &str) -> String {
     let mut parts = vn.split('.');
     let Some(major) = parts.next() else { return vn.to_owned() };

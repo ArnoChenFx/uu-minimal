@@ -203,10 +203,13 @@ async fn connect_portmap(
             }
             Err(RoomError::JoinRejected(rejection)) if rejection.version_too_low() => {
                 log::error!("{rejection}");
+                log::error!("{}", config::join_identity_summary());
                 ui::hint(
-                    "  云端认为客户端版本过低：请安装最新 uu-minimal，或在 config.json 设置 client_version / version_code，\
-也可用环境变量 UU_CLIENT_VERSION、UU_VERSION_CODE（参考 uu-remote-linux，当前默认 4.45.0.4318）",
+                    "  云端认为客户端版本过低：请安装最新 uu-minimal；在官方 UU 电脑版「关于」里查看版本，\
+写入 config 的 client_version / version_code，或设置 UU_CLIENT_VERSION、UU_VERSION_CODE（默认 4.45.0.4318）。\
+若 config 里仍写着旧版本会覆盖内置默认。",
                 );
+                println!("  {}", config::join_identity_summary());
                 return;
             }
             Err(RoomError::JoinRejected(rejection)) if !force_join && rejection.device_busy() => {

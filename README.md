@@ -62,7 +62,7 @@ UU_CONFIG=./config.json ./target/release/uu-minimal ssh --device <id> --user me
 
 | 项 | 说明 |
 |---|---|
-| `platform` / `UU_PLATFORM` | 默认 `mac`。注册走 `/api/v1/device/{macos\|windows}/init`（云端没有 `mac`，会 404）；`x-param-plat` macos=2 / windows=1；ConnectOptions 的 platform mac=4 / windows=3。已有 `device_id` 不会重注册，换平台先删掉再 `login` |
+| `platform` / `UU_PLATFORM` | 默认 `mac`。注册走 `/api/v1/device/{macos\|windows}/init`（云端没有 `mac`，会 404）；ConnectOptions 的 platform mac=4 / windows=3。REST 请求头固定 `x-param-plat=1`（与官方 PC 一致）。已有 `device_id` 不会重注册，换平台先删掉再 `login` |
 | `client_version` / `UU_CLIENT_VERSION` | 上报云端的官方版本串（`x-param-vn`、ConnectOptions 字段 12），默认 `4.45.0.4318`。版本过低时 join 可能返回业务码 2007 |
 | `version_code` / `UU_VERSION_CODE` | `x-param-vc`，默认 `4318` |
 | `machine_guid`、`host_name` | 以配置为准，`UU_MACHINE_GUID` / `UU_HOST_NAME` 可临时覆盖。缺字段时首次 `login` 用 `/etc/machine-id` 和 hostname 补上并写回 |
