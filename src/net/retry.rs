@@ -4,18 +4,23 @@ use std::time::Duration;
 
 pub(crate) struct Backoff {
     next: Duration,
+    /// 非抢占占线等待：间隔固定，不做指数退避。
+    fixed: bool,
 }
 
 impl Backoff {
-    pub fn new() -> Self { Self { next: Duration::from_millis(500) } }
+    pub fn new() -> Self { Self { next: Duration::from_millis(500), fixed: false } }
 
     /// 等设备释放控制位：固定 3s，避免非抢占 join 以 500ms 频率刷云端。
-    pub fn wait_for_controller_slot() -> Self { Self { next: Duration::from_secs(3) } }
+    pub fn wait_for_controller_slot() -> Self { Self { next: Duration::from_secs(3), fixed: true } }
 
-    pub fn immediate() -> Self { Self { next: Duration::ZERO } }
+    pub fn immediate() -> Self { Self { next: Duration::ZERO, fixed: false } }
 
     pub fn delay(&mut self) -> Duration {
         let delay = self.next;
+        if self.fixed {
+            return delay;
+        }
         self.next = if delay.is_zero() { Duration::from_millis(500) }
             else { delay.saturating_mul(2).min(Duration::from_secs(30)) };
         delay
