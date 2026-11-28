@@ -149,7 +149,7 @@ pub fn version_code() -> String {
         .unwrap_or_else(|| "6162".into())
 }
 
-/// User-Agent 里的短版本（例如 `4.45.0.4318` → `4.45.0`）。
+/// User-Agent 里的短版本（例如 `4.49.0.6162` → `4.49.0`）。
 /// join 被拒（版本）时在日志里打印，便于对照 config 覆盖项。
 pub fn join_identity_summary() -> String {
     let vn = client_version();
