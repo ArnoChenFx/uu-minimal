@@ -206,7 +206,8 @@ async fn connect_portmap(
                 log::error!("{}", config::join_identity_summary());
                 ui::hint(
                     "  云端认为客户端版本过低：请安装最新 uu-minimal；在官方 UU 电脑版「关于」里查看版本，\
-写入 config 的 client_version / version_code，或设置 UU_CLIENT_VERSION、UU_VERSION_CODE（默认 4.45.0.4318）。\
+写入 config 的 client_version / version_code（须与 Windows 官方「关于」四段版本一致），\
+或设置 UU_CLIENT_VERSION、UU_VERSION_CODE（内置默认见 README / 官网最新 Windows 版）。\
 若 config 里仍写着旧版本会覆盖内置默认。",
                 );
                 println!("  {}", config::join_identity_summary());
